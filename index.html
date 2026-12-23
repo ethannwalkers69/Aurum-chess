@@ -1,0 +1,1450 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurum Chess</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root{--gold:#d4af6a;--bronze:#a8773f;--line:rgba(212,175,106,.18);--light:#e9dcc3;--dark:#8a6541}
+  html{background:#08080a;color-scheme:dark}
+  body{background:radial-gradient(1200px 600px at 70% -10%,#211b12 0%,#0d0d0f 55%,#08080a 100%) fixed;color:#e8e4da;font-family:Inter,system-ui,sans-serif;min-height:100vh}
+  .serif{font-family:'Cormorant Garamond',Georgia,serif}
+  .gold{color:var(--gold)} .muted{color:#97928a}
+  .card{background:linear-gradient(160deg,#19181a,#111113);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 40px rgba(0,0,0,.35)}
+  .lift{transition:transform .25s,border-color .25s} .lift:hover{transform:translateY(-4px);border-color:var(--gold)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 18px;border-radius:12px;border:1px solid var(--line);font-weight:600;font-size:14px;transition:.2s;background:#1b1a1c;color:#e8e4da}
+  .btn:hover{border-color:var(--gold)} .btn:disabled{opacity:.4;cursor:not-allowed}
+  .btn-gold{background:linear-gradient(135deg,#e7c988,#a8773f);color:#17110a;border-color:transparent}
+  .btn-on{border-color:var(--gold);color:var(--gold)}
+  input,select{background:#0e0e10;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;color:#e8e4da;width:100%}
+  input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--gold)}
+  input[type=range]{accent-color:var(--gold)}
+  :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .page{display:none;animation:fade .35s ease} .page.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  nav a{padding:8px 12px;border-radius:10px;font-size:14px;color:#97928a;transition:.2s}
+  nav a.on,nav a:hover{color:var(--gold);background:rgba(212,175,106,.08)}
+
+  .frame{padding:10px;border-radius:14px;background:linear-gradient(135deg,#c9a460,#5c3f20 45%,#b98a4c);box-shadow:0 30px 60px rgba(0,0,0,.55)}
+  .board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;width:100%;border-radius:6px;overflow:hidden;user-select:none}
+  .sq{position:relative;aspect-ratio:1;border:0;padding:0;background:var(--light);display:block;min-width:0;min-height:0}
+  .sq.d{background:var(--dark)}
+  .sq svg{position:absolute;inset:4%;width:92%;height:92%;filter:drop-shadow(0 3px 2px rgba(0,0,0,.4))}
+  .sq.last{box-shadow:inset 0 0 0 100px rgba(232,190,80,.28)}
+  .sq.sel{box-shadow:inset 0 0 0 4px #f6d27a,inset 0 0 18px #f6d27a}
+  .sq.hint{box-shadow:inset 0 0 0 5px #39d98a,inset 0 0 20px #39d98a}
+  .sq.check{background:radial-gradient(circle,#e5484d 20%,var(--dark) 80%)}
+  .dots .sq.move::after{content:'';position:absolute;inset:37%;border-radius:50%;background:rgba(20,14,6,.45)}
+  .dots .sq.cap::after{content:'';position:absolute;inset:5%;border-radius:50%;border:4px solid rgba(20,14,6,.45)}
+  .coord{position:absolute;font-size:10px;font-weight:600;opacity:.65;color:#1b1208;pointer-events:none}
+  .swatch{display:grid;grid-template-columns:repeat(4,1fr);width:100%;border-radius:8px;overflow:hidden}
+  .swatch i{aspect-ratio:1;display:block}
+  .clock{font-variant-numeric:tabular-nums;font-size:24px;font-weight:600;padding:6px 14px;border-radius:10px;background:#0b0b0d;border:1px solid var(--line)}
+  .clock.run{background:var(--gold);color:#15100a} .clock.frozen{background:#1d4b63;color:#cdefff}
+  .avatar{display:flex;align-items:center;justify-content:center;border-radius:50%;background:linear-gradient(135deg,#e7c988,#7a5328);color:#17110a;font-weight:700;flex:none}
+  .no-anim *,.no-anim{animation:none!important;transition:none!important}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  dialog{background:#151416;color:#e8e4da;border:1px solid var(--gold);border-radius:16px;padding:20px;z-index:100}
+  dialog::backdrop{background:rgba(0,0,0,.7)}
+
+  .piece-fly{position:fixed;pointer-events:none;z-index:50;will-change:transform;transition:transform .35s cubic-bezier(.22,.61,.36,1)}
+  .spinner{width:56px;height:56px;border:4px solid rgba(212,175,106,.2);border-top-color:#d4af6a;border-radius:50%;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body class="pb-24 md:pb-8">
+
+<header class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+  <a href="#home" class="serif text-2xl font-bold gold">♛ Aurum Chess</a>
+  <nav class="hidden md:flex gap-1" id="topnav"></nav>
+  <span id="devBadge" class="hidden text-xs font-semibold px-3 py-1 rounded-full border border-emerald-500 text-emerald-400">DEV</span>
+</header>
+<nav id="bottomnav" class="md:hidden fixed bottom-0 inset-x-0 z-20 grid grid-cols-6 text-center p-1 border-t border-yellow-900 bg-black"></nav>
+
+<main class="max-w-6xl mx-auto px-4">
+
+<!-- HOME -->
+<section class="page" id="home">
+  <div class="grid md:grid-cols-2 gap-8 items-center py-6">
+    <div>
+      <p class="gold text-sm font-semibold mb-3">Ang larong para sa mga mapag-isip</p>
+      <h1 class="serif text-5xl lg:text-7xl font-bold leading-none mb-4">Every move is a<br><span class="gold">masterpiece.</span></h1>
+      <p class="muted mb-6 max-w-md">Hamunin ang computer, makipaglaro sa kaibigan, at lutasin ang mga puzzle.</p>
+      <div class="flex flex-wrap gap-3">
+        <button class="btn btn-gold text-lg px-8" data-play="computer">Play Chess</button>
+        <a href="#modes" class="btn">Tingnan ang game modes</a>
+      </div>
+    </div>
+    <div class="max-w-md w-full mx-auto"><div class="frame"><div class="board" id="heroBoard" aria-hidden="true"></div></div></div>
+  </div>
+  <h2 class="serif text-3xl font-semibold mt-8 mb-4">Featured modes</h2>
+  <div class="grid sm:grid-cols-3 gap-4" id="featured"></div>
+  <h2 class="serif text-3xl font-semibold mt-10 mb-4">Iyong statistics</h2>
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="homeStats"></div>
+  <h2 class="serif text-3xl font-semibold mt-10 mb-4">Recent games</h2>
+  <div class="card p-2" id="recent"></div>
+</section>
+
+<!-- PLAY -->
+<section class="page" id="play">
+  <div class="grid lg:grid-cols-3 gap-5">
+    <div class="lg:col-span-2 w-full max-w-xl mx-auto">
+      <div class="flex items-center justify-between mb-3" id="topBar"></div>
+      <div class="frame"><div class="board dots" id="board" role="grid" aria-label="Board"></div></div>
+      <div class="flex items-center justify-between mt-3" id="bottomBar"></div>
+      <p id="status" class="text-center gold serif text-2xl mt-3" aria-live="polite"></p>
+    </div>
+    <aside class="flex flex-col gap-4">
+      <div class="card p-4" id="puzzleBox" hidden></div>
+      <div class="card p-4" id="onlineBox" hidden></div>
+      <div class="card p-4" id="setup">
+        <h3 class="serif text-xl font-semibold mb-3">Bagong laro</h3>
+        <div class="grid grid-cols-2 gap-2 text-sm">
+          <label>Laro<select id="gameType"><option value="chess">Chess</option><option value="dama">Dama (Checkers)</option></select></label>
+          <label>Mode<select id="mode"><option value="computer">Computer</option><option value="friend">Friend (same device)</option></select></label>
+          <label>Level<select id="level"><option value="easy">Easy 800</option><option value="medium" selected>Medium 1200</option><option value="hard">Hard 1600</option></select></label>
+          <label>Kulay<select id="color"><option value="w">White</option><option value="b">Black</option></select></label>
+          <label>Oras<select id="time"><option value="60">1 min</option><option value="180">3 min</option><option value="300">5 min</option><option value="600" selected>10 min</option><option value="1800">30 min</option></select></label>
+        </div>
+        <button class="btn btn-gold w-full mt-3" id="newGame">Simulan</button>
+      </div>
+      <div class="card p-4" id="controls">
+        <div class="grid grid-cols-3 gap-2">
+          <button class="btn" id="flip">Flip</button>
+          <button class="btn" id="draw">Draw</button>
+          <button class="btn" id="resign">Resign</button>
+        </div>
+      </div>
+      <div class="card p-4 hidden" id="devPanel" style="border-color:#39d98a66">
+        <h3 class="serif text-xl font-semibold mb-1 text-emerald-400">Developer cheats</h3>
+        <p class="muted text-xs mb-3">Hindi rated ang larong gumamit nito.</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button class="btn" id="hint">Best move</button>
+          <button class="btn" id="autoHint">Auto hint: off</button>
+          <button class="btn" id="freeze">Freeze clocks: off</button>
+          <button class="btn" id="addTime">+1 min sa akin</button>
+          <button class="btn text-emerald-400" id="cheatWin">Force win</button>
+          <button class="btn text-red-400" id="cheatLose">Force lose</button>
+          <button class="btn" id="cheatDraw">Force draw</button>
+        </div>
+      </div>
+      <div class="card p-4">
+        <h3 class="serif text-xl font-semibold mb-2">Move history</h3>
+        <ol id="history" class="text-sm max-h-64 overflow-y-auto"></ol>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- MODES -->
+<section class="page" id="modes">
+  <h1 class="serif text-4xl font-bold mb-5">Game modes</h1>
+  <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4" id="modeCards"></div>
+  <h2 class="serif text-3xl font-semibold mt-8 mb-4" id="puzzleTitle">Puzzles</h2>
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3" id="puzzleList"></div>
+</section>
+
+<!-- ONLINE -->
+<section class="page" id="online">
+  <h1 class="serif text-4xl font-bold mb-5">Online Chess / Dama</h1>
+  <div class="grid md:grid-cols-2 gap-4 mb-4 max-w-lg">
+    <label>Laro
+      <select id="oGame">
+        <option value="chess">Chess</option>
+        <option value="dama">Dama (Checkers)</option>
+      </select>
+    </label>
+    <label>Oras ng laro
+      <select id="oTime">
+        <option value="180">3 min</option>
+        <option value="300">5 min</option>
+        <option value="600" selected>10 min</option>
+      </select>
+    </label>
+  </div>
+
+  <div id="searchingBox" class="card p-8 hidden text-center">
+    <div class="serif text-3xl gold mb-2">Naghahanap ng kalaban…</div>
+    <div class="flex justify-center my-6"><div class="spinner"></div></div>
+    <p class="muted mb-4" id="searchStatus">Naghihintay ng ibang player na available.</p>
+    <button class="btn" id="cancelSearch">Cancel</button>
+  </div>
+
+  <div id="onlineLobby" class="grid md:grid-cols-3 gap-4">
+    <div class="card p-5">
+      <h3 class="serif text-2xl mb-2">Quick match</h3>
+      <p class="muted text-sm mb-3">Ipapares ka sa ibang player na naghihintay. Rated.</p>
+      <button class="btn btn-gold w-full" id="quick">Humanap ng kalaban</button>
+    </div>
+    <div class="card p-5">
+      <h3 class="serif text-2xl mb-2">Private room</h3>
+      <p class="muted text-sm mb-3">Gumawa ng room at ibigay ang code sa kaibigan.</p>
+      <button class="btn w-full" id="createRoom">Gumawa ng room</button>
+    </div>
+    <form class="card p-5" id="joinForm">
+      <h3 class="serif text-2xl mb-2">Sumali</h3>
+      <input id="roomCode" maxlength="6" placeholder="Room code" aria-label="Room code" required>
+      <button class="btn w-full mt-2">Join</button>
+    </form>
+  </div>
+
+  <p class="gold mt-4" id="onlineMsg" aria-live="polite"></p>
+</section>
+
+<!-- TOURNAMENTS -->
+<section class="page" id="tournaments">
+  <h1 class="serif text-4xl font-bold mb-5">Tournaments</h1>
+  <form class="card p-5 grid md:grid-cols-5 gap-2 mb-4" id="tForm">
+    <input id="tTitle" maxlength="30" placeholder="Pangalan ng tournament" aria-label="Pangalan ng tournament" required>
+    <select id="tGame" aria-label="Laro">
+      <option value="chess">Chess</option>
+      <option value="dama">Dama (Checkers)</option>
+    </select>
+    <select id="tSize" aria-label="Bilang ng players"><option value="4">4 players</option><option value="8">8 players</option></select>
+    <select id="tClock" aria-label="Oras"><option value="180">3 min</option><option value="300" selected>5 min</option><option value="600">10 min</option></select>
+    <button class="btn btn-gold">Gumawa</button>
+  </form>
+  <p class="muted text-sm mb-3">Knockout. Kapag draw, ang Black ang uusad. Kusang magsisimula kapag puno na.</p>
+  <p class="gold mb-3" id="tMsg" aria-live="polite"></p>
+  <div class="flex flex-col gap-4" id="tList"></div>
+</section>
+
+<!-- LEADERBOARD -->
+<section class="page" id="leaderboard">
+  <h1 class="serif text-4xl font-bold mb-5">Global rankings</h1>
+  <div class="card overflow-hidden"><table class="w-full text-left">
+    <thead class="gold text-sm"><tr><th class="p-4">Rank</th><th class="p-4">Player</th><th class="p-4 text-right">ELO</th></tr></thead>
+    <tbody id="ranks"></tbody>
+  </table></div>
+</section>
+
+<!-- PROFILE -->
+<section class="page" id="profile">
+  <div class="card p-6 flex flex-col sm:flex-row items-center gap-5">
+    <div class="avatar serif text-5xl" style="width:110px;height:110px" id="bigAvatar"></div>
+    <div class="text-center sm:text-left">
+      <h1 class="serif text-4xl font-bold" id="pName"></h1>
+      <p class="gold text-2xl font-semibold" id="pRating"></p>
+      <form id="nameForm" class="flex gap-2 mt-3"><input id="nameInput" maxlength="20" aria-label="Username"><button class="btn">Save</button></form>
+    </div>
+  </div>
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4" id="pStats"></div>
+  <div class="grid md:grid-cols-2 gap-4 mt-4">
+    <div class="card p-4"><h3 class="serif text-2xl mb-3">Rating progress</h3><div id="chart"></div></div>
+    <div class="card p-4"><h3 class="serif text-2xl mb-3">Achievements</h3><div class="grid grid-cols-2 gap-2" id="badges"></div></div>
+  </div>
+  <h3 class="serif text-2xl mt-6 mb-3">Match history</h3>
+  <div class="card p-2" id="matches"></div>
+</section>
+
+<!-- SETTINGS -->
+<section class="page" id="settings">
+  <h1 class="serif text-4xl font-bold mb-5">Settings</h1>
+  <div class="card p-5 mb-4"><h3 class="serif text-2xl mb-3">Board theme</h3><div class="grid grid-cols-2 sm:grid-cols-4 gap-3" id="themes"></div></div>
+  <div class="card p-5 mb-4"><h3 class="serif text-2xl mb-3">Piece style</h3><div class="grid grid-cols-2 sm:grid-cols-4 gap-3" id="styles"></div></div>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="card p-5">
+      <h3 class="serif text-2xl mb-3">Sound at appearance</h3>
+      <label class="flex justify-between items-center py-2">Sound effects<input type="checkbox" data-opt="sound"></label>
+      <label class="flex justify-between items-center py-2 gap-4">Volume<input type="range" min="0" max="100" id="volume"></label>
+      <label class="flex justify-between items-center py-2">Move indicators<input type="checkbox" data-opt="dots"></label>
+      <label class="flex justify-between items-center py-2">Coordinates<input type="checkbox" data-opt="coords"></label>
+      <label class="flex justify-between items-center py-2">Animations<input type="checkbox" data-opt="anim"></label>
+    </div>
+    <div class="card p-5">
+      <h3 class="serif text-2xl mb-3">Developer access</h3>
+      <form id="devForm" class="flex flex-col gap-2">
+        <input id="devUser" placeholder="Developer username" autocomplete="username" required>
+        <input id="devPass" type="password" placeholder="Password" autocomplete="current-password" required>
+        <button class="btn btn-gold">Mag-login</button>
+      </form>
+      <button class="btn w-full mt-2 hidden" id="devLogout">Mag-logout</button>
+      <p class="muted text-sm mt-2" id="devMsg" aria-live="polite"></p>
+    </div>
+  </div>
+</section>
+</main>
+
+<dialog id="promo"><p class="serif text-2xl mb-3">Pumili ng piyesa</p><div class="flex gap-2" id="promoChoices"></div></dialog>
+
+<!-- CHESS ENGINE -->
+<script id="engine">
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const colorOf = p => p === '.' ? null : (p === p.toUpperCase() ? 'w' : 'b');
+const other = c => c === 'w' ? 'b' : 'w';
+const squareName = i => 'abcdefgh'[i % 8] + (8 - (i >> 3));
+
+function parseFEN(fen) {
+  const [rows, turn, castle, ep, half = 0, full = 1] = fen.split(' ');
+  const b = [];
+  for (const ch of rows) {
+    if (ch === '/') continue;
+    if (/\d/.test(ch)) for (let i = 0; i < +ch; i++) b.push('.'); else b.push(ch);
+  }
+  return { b, turn, c: castle === '-' ? '' : castle, ep: ep === '-' ? -1 : (8 - +ep[1]) * 8 + 'abcdefgh'.indexOf(ep[0]), half: +half, full: +full };
+}
+
+const KN = [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
+const DIAG = [[1,1],[1,-1],[-1,1],[-1,-1]], ORTH = [[1,0],[-1,0],[0,1],[0,-1]], ALL = [...DIAG, ...ORTH];
+const inside = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+
+function attacked(b, sq, by) {
+  const r = sq >> 3, c = sq % 8, is = (y, x, t) => inside(y, x) && b[y * 8 + x] === (by === 'w' ? t : t.toLowerCase());
+  const pr = by === 'w' ? r + 1 : r - 1;
+  if (is(pr, c - 1, 'P') || is(pr, c + 1, 'P')) return true;
+  if (KN.some(([y, x]) => is(r + y, c + x, 'N')) || ALL.some(([y, x]) => is(r + y, c + x, 'K'))) return true;
+  for (const [dirs, t] of [[DIAG, 'B'], [ORTH, 'R']]) for (const [dy, dx] of dirs) {
+    for (let y = r + dy, x = c + dx; inside(y, x); y += dy, x += dx) {
+      const p = b[y * 8 + x];
+      if (p === '.') continue;
+      if (colorOf(p) === by && (p.toUpperCase() === t || p.toUpperCase() === 'Q')) return true;
+      break;
+    }
+  }
+  return false;
+}
+const inCheck = (s, color = s.turn) => attacked(s.b, s.b.indexOf(color === 'w' ? 'K' : 'k'), other(color));
+
+function pseudoMoves(s) {
+  const { b, turn } = s, out = [];
+  for (let f = 0; f < 64; f++) {
+    const p = b[f];
+    if (colorOf(p) !== turn) continue;
+    const r = f >> 3, c = f % 8, t = p.toUpperCase();
+    const add = (to, flag) => out.push({ f, t: to, flag });
+    if (t === 'P') {
+      const d = turn === 'w' ? -1 : 1, startRow = turn === 'w' ? 6 : 1;
+      const pawn = (to, flag) => {
+        if (to >> 3 === 0 || to >> 3 === 7) for (const promo of 'QRBN') out.push({ f, t: to, promo });
+        else add(to, flag);
+      };
+      const one = f + 8 * d;
+      if (b[one] === '.') {
+        pawn(one);
+        if (r === startRow && b[one + 8 * d] === '.') add(one + 8 * d, 'double');
+      }
+      for (const dx of [-1, 1]) {
+        if (!inside(r + d, c + dx)) continue;
+        const to = one + dx;
+        if (colorOf(b[to]) === other(turn)) pawn(to);
+        else if (to === s.ep) add(to, 'ep');
+      }
+    } else if (t === 'N' || t === 'K') {
+      for (const [dy, dx] of t === 'N' ? KN : ALL) {
+        if (inside(r + dy, c + dx) && colorOf(b[f + dy * 8 + dx]) !== turn) add(f + dy * 8 + dx);
+      }
+      const home = turn === 'w' ? 60 : 4;
+      if (t === 'K' && f === home && !inCheck(s)) {
+        const rook = turn === 'w' ? 'R' : 'r', safe = i => !attacked(b, i, other(turn));
+        if (s.c.includes(turn === 'w' ? 'K' : 'k') && b[home+1] === '.' && b[home+2] === '.' && b[home+3] === rook && safe(home+1)) add(home + 2, 'castle');
+        if (s.c.includes(turn === 'w' ? 'Q' : 'q') && b[home-1] === '.' && b[home-2] === '.' && b[home-3] === '.' && b[home-4] === rook && safe(home-1)) add(home - 2, 'castle');
+      }
+    } else {
+      for (const [dy, dx] of t === 'B' ? DIAG : t === 'R' ? ORTH : ALL) {
+        for (let y = r + dy, x = c + dx; inside(y, x); y += dy, x += dx) {
+          const to = y * 8 + x;
+          if (colorOf(b[to]) === turn) break;
+          add(to);
+          if (b[to] !== '.') break;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function makeMove(s, m) {
+  const b = s.b.slice(), p = b[m.f], captured = b[m.t] !== '.' || m.flag === 'ep';
+  b[m.t] = m.promo ? (s.turn === 'w' ? m.promo : m.promo.toLowerCase()) : p;
+  b[m.f] = '.';
+  if (m.flag === 'ep') b[m.t + (s.turn === 'w' ? 8 : -8)] = '.';
+  if (m.flag === 'castle') {
+    const short = m.t > m.f, from = short ? m.f + 3 : m.f - 4, to = short ? m.f + 1 : m.f - 1;
+    b[to] = b[from]; b[from] = '.';
+  }
+  let c = s.c;
+  for (const [sq, lost] of [[60,'KQ'],[4,'kq'],[63,'K'],[56,'Q'],[7,'k'],[0,'q']]) {
+    if (m.f === sq || m.t === sq) for (const ch of lost) c = c.replace(ch, '');
+  }
+  return { b, turn: other(s.turn), c, ep: m.flag === 'double' ? (m.f + m.t) / 2 : -1,
+    half: captured || p.toUpperCase() === 'P' ? 0 : s.half + 1, full: s.full + (s.turn === 'b' ? 1 : 0) };
+}
+const legalMoves = s => pseudoMoves(s).filter(m => !inCheck(makeMove(s, m), s.turn));
+
+const VAL = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 0 };
+function evaluate(s) {
+  let v = 0;
+  for (let i = 0; i < 64; i++) {
+    const p = s.b[i];
+    if (p === '.') continue;
+    const w = colorOf(p) === 'w', t = p.toUpperCase(), r = i >> 3, c = i % 8;
+    const centre = 6 - (Math.abs(r - 3.5) + Math.abs(c - 3.5));
+    const forward = w ? 6 - r : r - 1;
+    let x = VAL[t];
+    if (t === 'P') x += forward * 8 + centre * 2;
+    else if (t === 'N' || t === 'B') x += centre * 6;
+    else if (t === 'K') x -= centre * 6;
+    else x += centre;
+    v += w ? x : -x;
+  }
+  return s.turn === 'w' ? v : -v;
+}
+
+const order = (s, moves) => moves
+  .map(m => [m, (s.b[m.t] !== '.' ? 10 * VAL[s.b[m.t].toUpperCase()] - VAL[s.b[m.f].toUpperCase()] / 10 : 0) + (m.promo === 'Q' ? 800 : 0)])
+  .sort((a, b) => b[1] - a[1]).map(x => x[0]);
+
+let deadline = Infinity;
+function quiet(s, a, b, depth) {
+  const stand = evaluate(s);
+  if (stand >= b || depth === 0) return stand;
+  a = Math.max(a, stand);
+  for (const m of order(s, pseudoMoves(s).filter(m => s.b[m.t] !== '.'))) {
+    const n = makeMove(s, m);
+    if (inCheck(n, s.turn)) continue;
+    const v = -quiet(n, -b, -a, depth - 1);
+    if (v >= b) return v;
+    a = Math.max(a, v);
+  }
+  return a;
+}
+function negamax(s, depth, a, b, ply) {
+  if (Date.now() > deadline) throw 'time';
+  const moves = legalMoves(s);
+  if (!moves.length) return inCheck(s) ? -100000 + ply : 0;
+  if (s.half >= 100) return 0;
+  if (depth === 0) return quiet(s, a, b, 4);
+  for (const m of order(s, moves)) {
+    const v = -negamax(makeMove(s, m), depth - 1, -b, -a, ply + 1);
+    if (v >= b) return v;
+    a = Math.max(a, v);
+  }
+  return a;
+}
+function bestMove(s, maxDepth, ms, noise = 0) {
+  let moves = order(s, legalMoves(s)), best = moves[0];
+  const end = Date.now() + ms;
+  for (let d = 1; d <= maxDepth && best; d++) {
+    deadline = d === 1 ? Infinity : end;
+    try {
+      let top = -Infinity, pick = moves[0];
+      for (const m of moves) {
+        const alpha = noise ? -Infinity : top;
+        const v = -negamax(makeMove(s, m), d - 1, -Infinity, -alpha, 1) + Math.random() * noise;
+        if (v > top) { top = v; pick = m; }
+      }
+      best = pick;
+      moves = [pick, ...moves.filter(m => m !== pick)];
+    } catch (e) { if (e !== 'time') throw e; break; }
+  }
+  deadline = Infinity;
+  return best;
+}
+function notation(s, m) {
+  if (m.flag === 'castle') return m.t > m.f ? 'O-O' : 'O-O-O';
+  const t = s.b[m.f].toUpperCase(), takes = s.b[m.t] !== '.' || m.flag === 'ep';
+  let out = t === 'P' ? (takes ? squareName(m.f)[0] : '') : t;
+  const twins = legalMoves(s).filter(x => x.t === m.t && x.f !== m.f && s.b[x.f] === s.b[m.f]);
+  if (t !== 'P' && twins.length) {
+    const from = squareName(m.f);
+    out += !twins.some(x => x.f % 8 === m.f % 8) ? from[0] : !twins.some(x => x.f >> 3 === m.f >> 3) ? from[1] : from;
+  }
+  out += (takes ? 'x' : '') + squareName(m.t) + (m.promo ? '=' + m.promo : '');
+  const n = makeMove(s, m);
+  if (inCheck(n)) out += legalMoves(n).length ? '+' : '#';
+  return out;
+}
+function deadPosition(b) {
+  const rest = b.filter(p => !'.Kk'.includes(p));
+  return rest.length === 0 || (rest.length === 1 && 'NBnb'.includes(rest[0]));
+}
+const uci = m => squareName(m.f) + squareName(m.t) + (m.promo || '');
+const key = s => s.b.join('') + s.turn + s.c + s.ep;
+function canMate(s, n) { return legalMoves(s).some(m => movesToMate(makeMove(s, m), n)); }
+function movesToMate(after, n) {
+  const replies = legalMoves(after);
+  if (!replies.length) return inCheck(after);
+  return n > 1 && replies.every(r => canMate(makeMove(after, r), n - 1));
+}
+</script>
+
+<!-- DAMA ENGINE -->
+<script id="damaEngine">
+const DAMA_START = 'b/b/b/b/8/8/w/w/w/w w';
+function damaParseFEN(fen) {
+  const [rows, turn] = fen.split(' ');
+  const b = [];
+  for (const ch of rows) {
+    if (ch === '/') continue;
+    if (/\d/.test(ch)) for (let i = 0; i < +ch; i++) b.push('.');
+    else b.push(ch);
+  }
+  return { b, turn };
+}
+const damaSquareName = i => 'abcdefgh'[i % 8] + (8 - (i >> 3));
+const damaOther = c => c === 'w' ? 'b' : 'w';
+const isDamaColor = (p, c) => p === (c === 'w' ? 'w' : 'b') || p === (c === 'w' ? 'W' : 'B');
+const isDamaKing = (p) => p === 'W' || p === 'B';
+const DAMA_DIRS = {
+  w: [[-1, -1], [-1, 1]],
+  b: [[1, -1], [1, 1]],
+  W: [[-1, -1], [-1, 1], [1, -1], [1, 1]],
+  B: [[-1, -1], [-1, 1], [1, -1], [1, 1]],
+};
+function damaMovesFrom(s, f, alreadyJumped) {
+  const p = s.b[f];
+  if (p === '.') return [];
+  const out = [];
+  const dirs = DAMA_DIRS[p] || [];
+  for (const [dy, dx] of dirs) {
+    const r = f >> 3, c = f % 8;
+    const nr = r + dy, nc = c + dx;
+    if (nr < 0 || nr > 7 || nc < 0 || nc > 7) continue;
+    const to = nr * 8 + nc;
+    if (s.b[to] === '.') {
+      if (!alreadyJumped) out.push({ f, t: to, jump: null });
+    } else {
+      const midP = s.b[to];
+      const myColor = p === p.toUpperCase() ? 'w' : 'b';
+      const enemy = myColor === 'w' ? 'b' : 'w';
+      if (!isDamaColor(midP, enemy)) continue;
+      const lr = nr + dy, lc = nc + dx;
+      if (lr < 0 || lr > 7 || lc < 0 || lc > 7) continue;
+      const land = lr * 8 + lc;
+      if (s.b[land] !== '.') continue;
+      out.push({ f, t: land, jump: to });
+    }
+  }
+  return out;
+}
+function damaAllMoves(s) {
+  const all = [], jumps = [];
+  for (let f = 0; f < 64; f++) {
+    if (!isDamaColor(s.b[f], s.turn)) continue;
+    for (const m of damaMovesFrom(s, f, false)) {
+      if (m.jump !== null) jumps.push(m);
+      all.push(m);
+    }
+  }
+  return jumps.length ? jumps : all;
+}
+function damaMakeMove(s, m) {
+  const b = s.b.slice();
+  const p = b[m.f];
+  const wasKing = isDamaKing(p);
+  b[m.f] = '.';
+  let newP = p;
+  if (m.jump !== null) b[m.jump] = '.';
+  const r = m.t >> 3;
+  if (!wasKing && ((p === 'w' && r === 0) || (p === 'b' && r === 7))) newP = p === 'w' ? 'W' : 'B';
+  b[m.t] = newP;
+  const next = { b, turn: s.turn === 'w' ? 'b' : 'w' };
+  if (m.jump !== null) {
+    const more = damaMovesFrom(next, m.t, true).filter(x => x.jump !== null);
+    if (more.length) { next.turn = s.turn; return { state: next, multi: true }; }
+  }
+  return { state: next, multi: false };
+}
+const damaLegalMoves = s => damaAllMoves(s);
+const damaUci = m => damaSquareName(m.f) + damaSquareName(m.t);
+const damaKey = s => s.b.join('') + s.turn;
+function damaEvaluate(s) {
+  let v = 0;
+  for (let i = 0; i < 64; i++) {
+    const p = s.b[i];
+    if (p === '.') continue;
+    const king = isDamaKing(p);
+    const val = king ? 300 : 100;
+    v += (p === 'w' || p === 'W') ? val : -val;
+  }
+  return s.turn === 'w' ? v : -v;
+}
+function damaBestMove(s, depth) {
+  const moves = damaLegalMoves(s);
+  if (!moves.length) return null;
+  let best = null, bestVal = -Infinity;
+  for (const m of moves) {
+    const { state } = damaMakeMove(s, m);
+    const v = -damaNegamax(state, depth - 1);
+    if (v > bestVal) { bestVal = v; best = m; }
+  }
+  return best;
+}
+function damaNegamax(s, depth) {
+  if (depth === 0) return damaEvaluate(s);
+  const moves = damaLegalMoves(s);
+  if (!moves.length) return -100000;
+  let best = -Infinity;
+  for (const m of moves) {
+    const { state } = damaMakeMove(s, m);
+    const v = -damaNegamax(state, depth - 1);
+    if (v > best) best = v;
+  }
+  return best;
+}
+</script>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = t => String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('aurum.' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('aurum.' + k, JSON.stringify(v)); } catch {} },
+};
+const uuid = () => crypto.randomUUID ? crypto.randomUUID()
+  : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+
+const pid = store.get('pid', null) || uuid(); store.set('pid', pid);
+let myName = store.get('name', 'Guest');
+let profile = { rating: 1200, games: [] };
+let devToken = null;
+try { devToken = localStorage.getItem('aurum.dev'); } catch {}
+const opts = Object.assign({ theme: 0, style: 0, sound: true, volume: 40, dots: true, coords: true, anim: true }, store.get('opts', {}));
+
+async function api(path, init = {}) {
+  const res = await fetch('/api' + path, { ...init, headers: { 'Content-Type': 'application/json', 'X-Player': pid, ...(devToken && { Authorization: 'Bearer ' + devToken }) } });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+
+/* ---------- Pieces ---------- */
+const BASE = '<path d="M10 40h25v-4H10zM13 36h19l-2-4H15z"/>';
+const SHAPES = {
+  P: '<circle cx="22.5" cy="13" r="6"/><path d="M17 19h11l-2 3c0 5 2 7 4 10H15c2-3 4-5 4-10z"/>',
+  R: '<path d="M12 9h5v4h3V9h5v4h3V9h5v9l-4 3 1 11H16l1-11-4-3z"/>',
+  N: '<path d="M15 32c0-7 8-9 8-13l-5 3-7 1-2-5 8-8 2-4 3 4c8 1 12 9 10 22z"/><circle cx="19" cy="13" r="1.4" style="fill:var(--ps)"/>',
+  B: '<circle cx="22.500" cy="7" r="3"/><path d="M22.5 10c6 4 10 9 7 15l-2 2 3 5H15l3-5-2-2c-3-6 1-11 6.500-15z"/><path d="M22.5 15v9M18.5 19h8" fill="none"/>',
+  Q: '<path d="M9 13l6 9 1-13 6.500 12L29 9l1 13 6-9-5 19H14z"/><circle cx="9" cy="11" r="2.500"/><circle cx="16" cy="7" r="2.500"/><circle cx="29" cy="7" r="2.500"/><circle cx="36" cy="11" r="2.500"/>',
+  K: '<path d="M20.5 3h4v3h4v4h-4v5h-4v-5h-4V6h4z"/><path d="M14 32c-9-8-4-17 3-16 3 0 5 2 5.500 4 .5-2 2.500-4 5.500-4 7-1 12 8 3 16z"/>',
+};
+const STYLES = [
+  { name: 'Royal', w: ['#fbf4e4', '#4a3520'], b: ['#242126', '#d4af6a'] },
+  { name: 'Gilded', w: ['#f3d593', '#5b3d14'], b: ['#6b3f22', '#f0c98d'] },
+  { name: 'Letters', w: ['#fbf4e4', '#4a3520'], b: ['#242126', '#d4af6a'], letters: true },
+  { name: 'Marble', w: ['#eef0f2', '#59636e'], b: ['#46515c', '#e3e8ee'] },
+  { name: 'Ruby & Sapphire', w: ['#c93a4e', '#ffe1e5'], b: ['#24539c', '#dbe9ff'] },
+  { name: 'Neon', w: ['#10202a', '#4df3ff'], b: ['#260f22', '#ff5fd2'] },
+  { name: 'Wooden', w: ['#e3b87a', '#5a3716'], b: ['#4a2a17', '#d9a066'] },
+  { name: 'Minimal', w: ['#fbf4e4', '#4a3520'], b: ['#242126', '#d4af6a'], shapes: {
+    P: '<circle cx="22.5" cy="17" r="7"/><path d="M16 36l3-12h7l3 12z"/>',
+    R: '<path d="M13 10h19v8h-3v18H16V18h-3z"/>',
+    N: '<path d="M14 36V19l10-11 2 6 8 8-4 5-7-4v13z"/>',
+    B: '<path d="M22.5 6C31 15 31 22 25 27l4 9H16l4-9c-6-5-6-12 2.5-21z"/>',
+    Q: '<path d="M10 12l8 8 4.5-13L27 20l8-8-5 24H15z"/>',
+    K: '<path d="M20 6h5v6h6v5h-6v4l6 3-3 12H17l-3-12 6-3v-4h-6v-5h6z"/>',
+  } },
+];
+function pieceSVG(p, style = opts.style) {
+  if (p === '.') return '';
+  const st = STYLES[style], [fill, stroke] = st[colorOf(p)], t = p.toUpperCase();
+  const body = st.letters
+    ? `<circle cx="22.5" cy="22.5" r="18"/><text x="22.5" y="30" text-anchor="middle" font-family="Georgia,serif" font-size="22" font-weight="700" style="fill:${stroke};stroke:none">${t}</text>`
+    : st.shapes ? st.shapes[t] : SHAPES[t] + BASE;
+  return `<svg viewBox="0 0 45 45" fill="${fill}" stroke="${stroke}" stroke-width="1.4" stroke-linejoin="round" style="--ps:${stroke}" aria-hidden="true">${body}</svg>`;
+}
+
+function damaPieceSVG(p) {
+  if (p === '.') return '';
+  const isW = p === 'w' || p === 'W';
+  const king = p === 'W' || p === 'B';
+  const fill = isW ? '#fbf4e4' : '#242126';
+  const stroke = isW ? '#4a3520' : '#d4af6a';
+  const crown = king ? '<path d="M13 26l3.5-6 4 4 4-4 3.5 6z" fill="#d4af6a" stroke="none"/>' : '';
+  return `<svg viewBox="0 0 45 45" aria-hidden="true">
+    <circle cx="22.5" cy="22.5" r="16" fill="${fill}" stroke="${stroke}" stroke-width="2"/>
+    <circle cx="22.5" cy="22.5" r="11" fill="none" stroke="${stroke}" stroke-width="1" opacity=".5"/>
+    ${crown}
+  </svg>`;
+}
+
+const THEMES = [['Walnut','#e9dcc3','#8a6541'],['Obsidian','#b9b4aa','#45434a'],['Emerald','#e6e8cf','#4f7350'],['Sapphire','#dbe3ea','#4d6a8a']];
+
+/* ---------- Sound ---------- */
+let audio;
+function beep(freq, dur = .07) {
+  if (!opts.sound || !opts.volume) return;
+  audio ??= new AudioContext();
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = 'triangle'; o.frequency.value = freq;
+  g.gain.setValueAtTime(opts.volume / 250, audio.currentTime);
+  g.gain.exponentialRampToValueAtTime(.001, audio.currentTime + dur);
+  o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + dur);
+}
+
+/* ---------- Worker ---------- */
+let worker, job = 0;
+function think(state, depth, ms, noise, done) {
+  worker?.terminate();
+  const code = $('#engine').textContent + 'onmessage=e=>{const d=e.data;postMessage({id:d.id,m:bestMove(d.s,d.depth,d.ms,d.noise)})}';
+  const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+  worker = new Worker(url);
+  URL.revokeObjectURL(url);
+  const id = ++job;
+  worker.onmessage = e => { if (e.data.id === id) done(e.data.m); };
+  worker.postMessage({ id, s: state, depth, ms, noise });
+}
+function stopThinking() { job++; worker?.terminate(); }
+
+/* ---------- Game ---------- */
+let G, sel = -1, hintMove = null, flipped = false, autoHint = false, frozen = false;
+const LEVELS = { easy: [1, 300, 120], medium: [3, 700, 15], hard: [6, 1800, 0] };
+
+function newGame(puzzle) {
+  stopThinking();
+  const gameType = puzzle ? 'chess' : $('#gameType').value;
+  const mode = puzzle ? 'puzzle' : $('#mode').value;
+  const secs = +$('#time').value;
+  if (gameType === 'dama') {
+    const state = damaParseFEN(DAMA_START);
+    G = { gameType: 'dama', mode, s: state, level: $('#level').value, me: $('#color').value,
+      time: { w: secs, b: secs }, moves: [], last: null, over: null, seen: {}, assisted: false,
+      id: Symbol(), autoCheat: !!devToken, _hintFor: null, _needsAnim: false, _lastAnimatedKey: null };
+    sel = -1; hintMove = null; frozen = false;
+    flipped = G.me === 'b' && mode !== 'friend';
+    render();
+    nextTurn();
+    return;
+  }
+  const state = parseFEN(puzzle ? puzzle.fen : START);
+  G = { gameType: 'chess', mode, puzzle, s: state, level: $('#level').value, me: puzzle ? state.turn : $('#color').value,
+    time: { w: secs, b: secs }, moves: [], last: null, over: null, seen: {}, assisted: false,
+    left: puzzle?.mate, id: Symbol(), autoCheat: !!devToken, _hintFor: null, _needsAnim: false, _lastAnimatedKey: null };
+  G.seen[key(state)] = 1;
+  sel = -1; hintMove = null; frozen = false;
+  flipped = G.me === 'b' && mode !== 'friend';
+  render();
+  nextTurn();
+}
+const humanTurn = () => !G.over && !G.waiting && (G.mode === 'friend' || G.s.turn === G.me);
+
+function play(m) {
+  if (G.gameType === 'dama') return playDama(m);
+  const capture = G.s.b[m.t] !== '.' || m.flag === 'ep';
+  G.moves.push(notation(G.s, m));
+  G.s = makeMove(G.s, m);
+  G.last = m; G._needsAnim = true; sel = -1; hintMove = null; G._hintFor = null;
+  G.seen[key(G.s)] = (G.seen[key(G.s)] || 0) + 1;
+  beep(capture ? 220 : 440);
+
+  if (G.puzzle) return render();
+  if (!legalMoves(G.s).length) {
+    if (inCheck(G.s)) finish(other(G.s.turn), 'Checkmate'); else finish(null, 'Stalemate');
+  } else if (G.s.half >= 100) finish(null, '50-move rule');
+  else if (G.seen[key(G.s)] >= 3) finish(null, 'Threefold repetition');
+  else if (deadPosition(G.s.b)) finish(null, 'Insufficient material');
+  render();
+  nextTurn();
+}
+
+function playDama(m) {
+  const capture = m.jump !== null;
+  const { state, multi } = damaMakeMove(G.s, m);
+  G.moves.push(damaSquareName(m.f) + (capture ? 'x' : '-') + damaSquareName(m.t));
+  G.s = state;
+  G.last = { f: m.f, t: m.t };
+  G._needsAnim = true; sel = -1; hintMove = null; G._hintFor = null;
+  beep(capture ? 220 : 440);
+  if (multi) {
+    render();
+    nextTurn();
+    return;
+  }
+  if (!damaLegalMoves(G.s).length) {
+    finish(damaOther(G.s.turn), 'Walang galaw');
+  }
+  render();
+  nextTurn();
+}
+
+function nextTurn() {
+  if (G.over) return;
+  if (G.gameType === 'dama') {
+    if (G.mode === 'computer' && G.s.turn !== G.me) {
+      const id = G.id;
+      setTimeout(() => {
+        if (G.id !== id || G.over) return;
+        const depth = { easy: 1, medium: 2, hard: 3 }[G.level] || 2;
+        const m = damaBestMove(G.s, depth);
+        if (m) playDama(m);
+      }, 300);
+    }
+    return;
+  }
+  if (G.mode === 'computer' && G.s.turn !== G.me) {
+    const id = G.id, [depth, ms, noise] = LEVELS[G.level];
+    think(G.s, depth, ms, noise, m => setTimeout(() => { if (G.id === id && !G.over) play(m); }, 250));
+  } else if ((autoHint || G.autoCheat) && devToken && !G.puzzle && G.s.turn === G.me) {
+    showHint();
+  }
+}
+
+async function finish(winner, reason) {
+  if (G.over) return;
+  stopThinking();
+  G.over = winner ? `${reason} · panalo ang ${winner === 'w' ? 'White' : 'Black'}` : `Draw · ${reason}`;
+  sel = -1; hintMove = null;
+  beep(660, .4);
+  render();
+  if (G.mode !== 'computer' || G.moves.length < 2 || G.gameType === 'dama') return;
+  const game = G;
+  try {
+    const r = await api('/games', { method: 'POST', body: JSON.stringify({
+      name: myName, level: game.level, color: game.me, moves: Math.ceil(game.moves.length / 2),
+      result: !winner ? 'draw' : winner === game.me ? 'win' : 'loss',
+      notation: game.moves.join(' '), assisted: game.assisted }) });
+    if (G === game) { G.over += r.rated ? ` (${r.delta >= 0 ? '+' : ''}${r.delta} ELO)` : ' (unrated)'; render(); }
+    loadProfile();
+  } catch (e) { $('#status').textContent = 'Hindi na-save ang laro: ' + e.message; }
+}
+
+async function clickSquare(i) {
+  if (!humanTurn() || $('#promo').open) return;
+  const isDama = G.gameType === 'dama';
+  const allMoves = isDama ? damaLegalMoves(G.s) : legalMoves(G.s);
+  const options = allMoves.filter(m => m.f === sel && m.t === i);
+  if (options.length) {
+    let m = options[0];
+    if (!isDama && m.promo) {
+      const id = G.id, piece = await askPromotion(G.s.turn);
+      if (G.id !== id || G.over) return;
+      m = options.find(x => x.promo === piece);
+    }
+    return G.mode === 'online' ? sendMove(m) : G.puzzle ? puzzleMove(m) : play(m);
+  }
+  sel = isDama
+    ? (isDamaColor(G.s.b[i], G.s.turn) ? i : -1)
+    : (colorOf(G.s.b[i]) === G.s.turn ? i : -1);
+  render();
+}
+function askPromotion(color) {
+  return new Promise(done => {
+    const dialog = $('#promo');
+    $('#promoChoices').replaceChildren(...[...'QRBN'].map(t => {
+      const b = document.createElement('button');
+      b.className = 'sq'; b.style.width = '64px'; b.setAttribute('aria-label', t);
+      b.innerHTML = pieceSVG(color === 'w' ? t : t.toLowerCase());
+      b.onclick = () => { dialog.close(); done(t); };
+      return b;
+    }));
+    dialog.oncancel = (e) => { e.preventDefault(); done('Q'); };
+    if (!dialog.open) dialog.showModal();
+  });
+}
+
+/* ---------- Puzzles ---------- */
+const PUZZLES = [
+  { name: 'Back rank', mate: 1, fen: '6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1' },
+  { name: "Scholar's strike", mate: 1, fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4' },
+  { name: 'Smothered', mate: 1, fen: '6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1' },
+  { name: 'Queen sacrifice', mate: 2, fen: 'r5k1/5ppp/8/8/8/8/4QPPP/4R1K1 w - - 0 1' },
+];
+function puzzleMove(m) {
+  if (!movesToMate(makeMove(G.s, m), G.left)) {
+    sel = -1; render(); beep(130, .2);
+    $('#status').textContent = 'Hindi pa iyan. Subukan ulit.';
+    return;
+  }
+  play(m);
+  const replies = legalMoves(G.s);
+  if (!replies.length) { G.over = 'Nalutas! Checkmate.'; return render(); }
+  G.left--;
+  const id = G.id;
+  setTimeout(() => { if (G.id === id) play(replies[0]); }, 500);
+}
+function startPuzzle(i) { if (!leaveOnline()) return; location.hash = 'play'; newGame(PUZZLES[i]); }
+
+/* ---------- Rendering ---------- */
+function boardHTML(b, { flip = false, classes = () => '', interactive = true, isDama = false } = {}) {
+  let html = '';
+  for (let n = 0; n < 64; n++) {
+    const i = flip ? 63 - n : n, dark = ((i >> 3) + i % 8) % 2;
+    const tag = interactive ? 'button' : 'div';
+    const coord = !opts.coords || !interactive ? '' :
+      (n % 8 === 0 ? `<span class="coord" style="left:2px;top:1px">${squareName(i)[1]}</span>` : '') +
+      (n >= 56 ? `<span class="coord" style="right:3px;bottom:0">${squareName(i)[0]}</span>` : '');
+    const label = interactive ? `data-i="${i}" aria-label="${squareName(i)} ${b[i] === '.' ? '' : (colorOf(b[i]) === 'w' ? 'white ' : 'black ') + b[i].toUpperCase()}"` : '';
+    const piece = isDama ? damaPieceSVG(b[i]) : pieceSVG(b[i]);
+    html += `<${tag} class="sq ${dark ? 'd' : ''} ${classes(i)}" ${label}>${coord}${piece}</${tag}>`;
+  }
+  return html;
+}
+
+const fmt = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
+function playerBar(color) {
+  const bot = G.mode === 'computer' && color !== G.me;
+  const seat = G.mode === 'online' ? G.seats[color] : null;
+  const name = G.mode === 'online' ? (seat?.name ?? 'Naghihintay…') : G.mode === 'friend' ? (color === 'w' ? 'White' : 'Black')
+    : bot ? `Computer · ${G.level}` : G.puzzle && color !== G.me ? 'Puzzle' : myName;
+  const sub = bot ? (G.gameType === 'dama' ? `Dama · ${G.level}` : { easy: 800, medium: 1200, hard: 1600 }[G.level]) : G.mode === 'computer' ? (G.gameType === 'dama' ? '' : profile.rating) : seat?.rating ?? '';
+  return `<div class="flex items-center gap-3"><div class="avatar" style="width:44px;height:44px">${esc(bot ? (G.gameType === 'dama' ? '●' : '♞') : name[0].toUpperCase())}</div>
+    <div><div class="font-semibold">${esc(name)}</div><div class="muted text-xs">${sub ? 'ELO ' + sub : ''}</div></div></div>
+    ${G.puzzle ? '' : `<div class="clock" id="clock-${color}"></div>`}`;
+}
+function drawClocks() {
+  for (const c of 'wb') {
+    const el = $('#clock-' + c);
+    if (!el) continue;
+    el.textContent = fmt(G.time[c]);
+    const isFrozen = G.mode === 'online' ? G.frozen : frozen;
+    el.className = 'clock' + (isFrozen ? ' frozen' : !G.over && G.s.turn === c && G.moves.length ? ' run' : '');
+  }
+}
+
+function render() {
+  const isDama = G.gameType === 'dama';
+  const moves = sel >= 0 ? (isDama ? damaLegalMoves(G.s).filter(m => m.f === sel) : legalMoves(G.s).filter(m => m.f === sel)) : [];
+  const checkAt = !isDama && inCheck(G.s) ? G.s.b.indexOf(G.s.turn === 'w' ? 'K' : 'k') : -1;
+  const focused = document.activeElement?.closest('#board [data-i]')?.dataset.i;
+
+  const board = $('#board');
+  board.className = 'board' + (opts.dots ? ' dots' : '') + (isDama ? ' dama-board' : '');
+  board.innerHTML = boardHTML(G.s.b, {
+    flip: flipped,
+    classes: i => [
+      i === sel ? 'sel' : '',
+      G.last && (i === G.last.f || i === G.last.t) ? 'last' : '',
+      moves.some(m => m.t === i) ? (G.s.b[i] !== '.' ? 'cap' : 'move') : '',
+      hintMove && (i === hintMove.f || i === hintMove.t) ? 'hint' : '',
+      i === checkAt ? 'check' : '',
+    ].join(' '),
+    isDama,
+  });
+  if (focused && document.activeElement?.closest('#board [data-i]')) {
+    const el = $(`#board [data-i="${focused}"]`);
+    if (el && el !== document.activeElement) el.focus({ preventScroll: true });
+  }
+
+  const bottom = flipped ? 'b' : 'w';
+  $('#topBar').innerHTML = playerBar(other(bottom));
+  $('#bottomBar').innerHTML = playerBar(bottom);
+  drawClocks();
+
+  $('#status').textContent = G.over || (checkAt >= 0 ? 'Check! ' : '') + (G.s.turn === 'w' ? 'White' : 'Black') + ' ang titira';
+  let rows = '';
+  const offset = G.puzzle && parseFEN(G.puzzle.fen).turn === 'b' ? 1 : 0;
+  for (let i = 0; i < G.moves.length + offset; i += 2) {
+    rows += `<li class="grid grid-cols-3 py-1 border-b border-neutral-800"><span class="muted">${i / 2 + 1}.</span><span>${G.moves[i - offset] || '…'}</span><span>${G.moves[i + 1 - offset] || ''}</span></li>`;
+  }
+  $('#history').innerHTML = rows || '<li class="muted">Wala pang tira.</li>';
+  $('#history').scrollTop = 1e6;
+
+  $('#puzzleBox').hidden = !G.puzzle;
+  if (G.puzzle) $('#puzzleBox').innerHTML = `<h3 class="serif text-2xl gold">${G.puzzle.name}</h3><p>Mate in ${G.puzzle.mate}. ${parseFEN(G.puzzle.fen).turn === 'w' ? 'White' : 'Black'} to move.</p>`;
+  $('#draw').disabled = $('#resign').disabled = !!G.over || !!G.puzzle || !!G.waiting;
+  const online = G.mode === 'online';
+  $('#setup').hidden = online && !G.over;
+  $('#onlineBox').hidden = !online;
+  if (online) $('#onlineBox').innerHTML = (G.waiting
+      ? `<h3 class="serif text-2xl gold">Naghihintay ng kalaban</h3>${G.priv ? `<p>Room code: <b class="text-2xl">${esc(G.code)}</b></p>` : ''}<button class="btn w-full mt-2" data-cancel>Kanselahin</button>`
+      : `<h3 class="serif text-2xl gold">${G.tid ? 'Tournament game' : (G.gameType === 'dama' ? 'Dama game' : 'Online game')}</h3>${G.over ? `<button class="btn w-full mt-2" data-go="${G.tid ? 'tournaments' : 'online'}">Bumalik</button>` : '<p class="muted text-sm">May 60 segundo para sa unang tira.</p>'}`)
+
+  const dev = !!devToken;
+  $('#devPanel').classList.toggle('hidden', !dev);
+  $('#devBadge').classList.toggle('hidden', !devToken);
+  for (const id of ['#hint', '#autoHint']) $(id).disabled = !!G.over;
+  for (const id of ['#freeze', '#addTime']) $(id).disabled = !!G.over || !!G.puzzle;
+  for (const id of ['#cheatWin', '#cheatLose', '#cheatDraw']) {
+    const el = $(id); if (el) el.disabled = !devToken || !online || !!G.over;
+  }
+  $('#autoHint').textContent = 'Auto hint: ' + (autoHint ? 'on' : 'off');
+  $('#freeze').textContent = 'Freeze clocks: ' + (frozen ? 'on' : 'off');
+
+  animateLastMove();
+}
+
+/* ---------- Animation ---------- */
+function animateLastMove() {
+  if (!opts.anim || !G || !G.last || !G._needsAnim) return;
+  G._needsAnim = false;
+  const from = G.last.f, to = G.last.t;
+  const fromEl = $(`#board [data-i="${from}"]`);
+  const toEl = $(`#board [data-i="${to}"]`);
+  if (!fromEl || !toEl) return;
+  const fromSvg = fromEl.querySelector('svg');
+  if (!fromSvg) return;
+  const fromRect = fromEl.getBoundingClientRect();
+  const toRect = toEl.getBoundingClientRect();
+  const dx = toRect.left - fromRect.left;
+  const dy = toRect.top - fromRect.top;
+  const clone = fromSvg.cloneNode(true);
+  clone.classList.add('piece-fly');
+  clone.style.left = fromRect.left + 'px';
+  clone.style.top = fromRect.top + 'px';
+  clone.style.width = fromRect.width + 'px';
+  clone.style.height = fromRect.height + 'px';
+  document.body.appendChild(clone);
+  requestAnimationFrame(() => {
+    clone.style.transform = `translate(${dx}px, ${dy}px)`;
+  });
+  setTimeout(() => clone.remove(), 380);
+}
+
+/* ---------- Clock ---------- */
+let tick = performance.now();
+setInterval(() => {
+  const now = performance.now(), dt = (now - tick) / 1000; tick = now;
+  if (!G || G.over || G.waiting || G.puzzle || frozen || !G.moves.length) return;
+  const c = G.s.turn;
+  G.time[c] -= dt;
+  if (G.time[c] <= 0 && G.mode !== 'online') {
+    G.time[c] = 0;
+    if (G.gameType === 'dama') {
+      finish(damaOther(c), 'Ubos ang oras');
+    } else {
+      const canWin = !deadPosition(G.s.b.map(p => colorOf(p) === c && p.toUpperCase() !== 'K' ? '.' : p));
+      finish(canWin ? other(c) : null, 'Ubos ang oras');
+    }
+  } else drawClocks();
+}, 100);
+
+/* ---------- Developer cheats ---------- */
+function showHint() {
+  if (!devToken || !G || !humanTurn()) return;
+  if (G.mode === 'online' && G.over) return;
+  if (G.mode === 'online' && G.s.turn !== G.me) return;
+  if (G.gameType === 'dama') {
+    const m = damaBestMove(G.s, 3);
+    hintMove = m;
+    render();
+    return;
+  }
+  const position = key(G.s);
+  if (G._hintFor === position) return;
+  G._hintFor = position;
+  G.assisted = true;
+  const id = G.id;
+  think(G.s, 6, 1500, 0, m => {
+    if (G.id !== id || key(G.s) !== position || !devToken || !humanTurn()) return;
+    if (G.mode === 'online' && G.s.turn !== G.me) return;
+    hintMove = G.puzzle ? legalMoves(G.s).find(x => movesToMate(makeMove(G.s, x), G.left)) : m;
+    render();
+  });
+}
+$('#hint').onclick = showHint;
+$('#autoHint').onclick = () => { autoHint = !autoHint; if (autoHint) showHint(); else { hintMove = null; G._hintFor = null; } render(); };
+$('#freeze').onclick = async () => {
+  if (G.mode === 'online') {
+    try { applyView(await api('/online/cheat/freeze', { method: 'POST', body: JSON.stringify({ code: G.code }) })); }
+    catch (e) { $('#status').textContent = e.message; }
+    return;
+  }
+  frozen = !frozen; G.assisted = true; render();
+};
+$('#addTime').onclick = async () => {
+  if (G.mode === 'online') {
+    try { applyView(await api('/online/cheat/time', { method: 'POST', body: JSON.stringify({ code: G.code, seconds: 60 }) })); }
+    catch (e) { $('#status').textContent = e.message; }
+    return;
+  }
+  G.time[G.mode === 'friend' ? G.s.turn : G.me] += 60; G.assisted = true; render();
+};
+async function onlineCheat(action) {
+  if (G.mode !== 'online') return;
+  try { applyView(await api('/online/cheat/' + action, { method: 'POST', body: JSON.stringify({ code: G.code }) })); }
+  catch (e) { $('#status').textContent = e.message; }
+}
+$('#cheatWin').onclick = () => onlineCheat('win');
+$('#cheatLose').onclick = () => onlineCheat('lose');
+$('#cheatDraw').onclick = () => onlineCheat('draw');
+
+function setDev(token) {
+  devToken = token;
+  try { token ? localStorage.setItem('aurum.dev', token) : localStorage.removeItem('aurum.dev'); } catch {}
+  if (!token) { autoHint = frozen = false; hintMove = null; }
+  $('#devForm').classList.toggle('hidden', !!token);
+  $('#devLogout').classList.toggle('hidden', !token);
+  $('#devMsg').textContent = token ? 'Naka-login ka bilang developer. Nasa Play page ang cheats.' : '';
+  render();
+}
+$('#devForm').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const { token } = await api('/dev/login', { method: 'POST', body: JSON.stringify({ username: $('#devUser').value, password: $('#devPass').value }) });
+    $('#devPass').value = '';
+    setDev(token);
+  } catch (err) { $('#devMsg').textContent = err instanceof TypeError ? 'Walang server. Patakbuhin ang npm start.' : err.message; }
+};
+$('#devLogout').onclick = () => setDev(null);
+
+/* ---------- Pages ---------- */
+const PAGES = [['home','Home','⌂'],['play','Play','♞'],['modes','Modes','◈'],['leaderboard','Ranks','♛'],['profile','Profile','◉'],['settings','Settings','⚙']];
+$('#topnav').innerHTML = PAGES.map(([id, n]) => `<a href="#${id}" data-nav="${id}">${n}</a>`).join('');
+$('#bottomnav').innerHTML = PAGES.map(([id, n, i]) => `<a href="#${id}" data-nav="${id}" style="padding:6px 0;font-size:10px"><div style="font-size:18px">${i}</div>${n}</a>`).join('');
+
+const MODES = [
+  { icon: '♜', name: 'Play with Computer', text: 'Chess o Dama, may ELO rating (Chess).', play: 'computer' },
+  { icon: '♟', name: 'Play with Friends', text: 'Dalawang manlalaro sa iisang device.', play: 'friend' },
+  { icon: '♝', name: 'Chess Puzzles', text: 'Hanapin ang checkmate.', puzzle: true },
+  { icon: '♞', name: 'Online Chess / Dama', text: 'Makipaglaro sa ibang player online.', go: 'online' },
+  { icon: '♛', name: 'Tournaments', text: 'Knockout na paligsahan ng 4 o 8 player.', go: 'tournaments' },
+];
+const modeCard = m => {
+  const ready = m.play || m.puzzle || m.go;
+  return `<button class="card lift p-6 text-left" ${m.play ? `data-play="${m.play}"` : m.puzzle ? 'data-puzzles' : `data-go="${m.go}"`} style="${ready ? '' : 'opacity:.55'}">
+    <div class="text-5xl gold mb-3">${m.icon}</div><div class="serif text-2xl font-semibold">${m.name}</div>
+    <p class="muted text-sm mt-1">${m.text}</p><p class="gold text-sm mt-3 font-semibold">${ready ? 'Maglaro →' : 'Coming soon'}</p></button>`;
+};
+$('#featured').innerHTML = MODES.slice(0, 3).map(modeCard).join('');
+$('#modeCards').innerHTML = MODES.map(modeCard).join('');
+$('#puzzleList').innerHTML = PUZZLES.map((p, i) => `<button class="card lift p-4 text-left" data-puzzle="${i}"><div class="font-semibold">${p.name}</div><div class="muted text-sm">Mate in ${p.mate}</div></button>`).join('');
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-play],[data-puzzles],[data-puzzle],[data-i],[data-go]');
+  if (!el) return;
+  if (el.dataset.go) return void (location.hash = el.dataset.go);
+  if (el.dataset.i !== undefined) return clickSquare(+el.dataset.i);
+  if (el.dataset.puzzle !== undefined) return startPuzzle(+el.dataset.puzzle);
+  if (el.hasAttribute('data-puzzles')) {
+    location.hash = 'modes';
+    return setTimeout(() => $('#puzzleTitle').scrollIntoView({ behavior: 'smooth' }), 50);
+  }
+  if (!leaveOnline()) return;
+  $('#mode').value = el.dataset.play;
+  location.hash = 'play';
+  newGame();
+});
+
+function route() {
+  const hash = location.hash.slice(1);
+  const id = [...PAGES.map(p => p[0]), 'online', 'tournaments'].includes(hash) ? hash : 'home';
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === id));
+  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === id));
+  scrollTo(0, 0);
+  if (id === 'leaderboard') loadRanks();
+  if (id === 'tournaments') loadTournaments();
+  if (id === 'profile' || id === 'home') loadProfile();
+  if (id !== 'online') hideSearching();
+}
+addEventListener('hashchange', route);
+
+async function loadRanks() {
+  try {
+    const list = await api('/leaderboard');
+    $('#ranks').innerHTML = list.map((p, i) => `<tr class="border-t border-neutral-800">
+      <td class="p-4 serif text-2xl ${i < 3 ? 'gold' : 'muted'}">${i + 1}</td>
+      <td class="p-4"><div class="flex items-center gap-3"><div class="avatar" style="width:38px;height:38px">${esc(p.name[0])}</div>${esc(p.name)}</div></td>
+      <td class="p-4 text-right font-semibold gold">${p.rating}</td></tr>`).join('');
+  } catch { $('#ranks').innerHTML = '<tr><td class="p-4 muted" colspan="3">Hindi ma-load. Patakbuhin ang server (npm start).</td></tr>'; }
+}
+
+async function loadProfile() {
+  try { profile = await api('/profile'); } catch {}
+  renderProfile();
+}
+function renderProfile() {
+  const g = profile.games, count = r => g.filter(x => x.result === r).length;
+  const wins = count('win'), rate = g.length ? Math.round(wins / g.length * 100) : 0;
+  const stat = (label, v) => `<div class="card p-4"><div class="muted text-sm">${label}</div><div class="serif text-4xl font-bold gold">${v}</div></div>`;
+  $('#homeStats').innerHTML = stat('ELO', profile.rating) + stat('Panalo', wins) + stat('Talo', count('loss')) + stat('Win rate', rate + '%');
+  $('#pStats').innerHTML = stat('Panalo', wins) + stat('Talo', count('loss')) + stat('Draw', count('draw')) + stat('Win rate', rate + '%');
+  $('#pName').textContent = myName;
+  $('#nameInput').value = myName;
+  $('#bigAvatar').textContent = myName[0].toUpperCase();
+  $('#pRating').textContent = 'ELO ' + profile.rating;
+
+  const row = x => `<div class="flex justify-between p-3 border-b border-neutral-800 gap-3">
+    <span>vs ${esc(x.opponent)} <span class="muted text-xs">${x.moves} moves · ${new Date(x.created_at).toLocaleDateString()}${x.rated ? '' : ' · unrated'}</span></span>
+    <b class="${x.result === 'win' ? 'text-emerald-400' : x.result === 'loss' ? 'text-red-400' : 'muted'}">${x.result.toUpperCase()}</b></div>`;
+  const empty = '<p class="muted p-4">Wala pang laro. Pindutin ang Play Chess.</p>';
+  $('#recent').innerHTML = g.slice(0, 4).map(row).join('') || empty;
+  $('#matches').innerHTML = g.slice(0, 20).map(row).join('') || empty;
+
+  const rated = g.filter(x => x.rated && x.result === 'win');
+  $('#badges').innerHTML = [['♟ First Win', rated.length >= 1], ['♞ 5 Wins', rated.length >= 5],
+    ['♜ Giant Slayer', rated.some(x => x.opponent.includes('hard'))], ['♛ 1400 Club', profile.rating >= 1400]]
+    .map(([n, ok]) => `<div class="card p-3 text-center ${ok ? 'gold' : 'muted'}" style="opacity:${ok ? 1 : .45}">${n}<div class="text-xs">${ok ? 'Unlocked' : 'Locked'}</div></div>`).join('');
+
+  const pts = [1200, ...g.slice().reverse().map(x => x.rating_after)];
+  if (pts.length < 2) { $('#chart').innerHTML = '<p class="muted">Lalabas ang graph pagkatapos ng unang laro.</p>'; return; }
+  const min = Math.min(...pts) - 20, max = Math.max(...pts) + 20;
+  const line = pts.map((v, i) => `${40 + i / (pts.length - 1) * 250},${130 - (v - min) / (max - min) * 120}`).join(' ');
+  $('#chart').innerHTML = `<svg viewBox="0 0 300 140" class="w-full" role="img" aria-label="Rating mula ${pts[0]} hanggang ${profile.rating}">
+    <text x="0" y="14" fill="#97928a" font-size="10">${max}</text><text x="0" y="132" fill="#97928a" font-size="10">${min}</text>
+    <path d="M40 10H290M40 130H290" stroke="#333"/><polyline points="${line}" fill="none" stroke="#d4af6a" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
+}
+$('#nameForm').onsubmit = e => {
+  e.preventDefault();
+  myName = $('#nameInput').value.trim() || 'Guest';
+  store.set('name', myName);
+  renderProfile(); render();
+};
+
+/* ---------- Settings ---------- */
+function applyOpts() {
+  const [, light, dark] = THEMES[opts.theme];
+  document.documentElement.style.setProperty('--light', light);
+  document.documentElement.style.setProperty('--dark', dark);
+  document.body.classList.toggle('no-anim', !opts.anim);
+  store.set('opts', opts);
+  $('#themes').innerHTML = THEMES.map(([n, l, d], i) => `<button class="btn flex-col ${i === opts.theme ? 'btn-on' : ''}" data-theme-i="${i}">
+    <span class="swatch">${[...Array(16)].map((_, k) => `<i style="background:${(k + (k >> 2)) % 2 ? d : l}"></i>`).join('')}</span>${n}</button>`).join('');
+  $('#styles').innerHTML = STYLES.map((s, i) => `<button class="btn flex-col ${i === opts.style ? 'btn-on' : ''}" data-style-i="${i}">
+    <span class="flex w-full justify-center" style="background:var(--dark);border-radius:8px">${['K', 'n'].map(p => `<span class="sq" style="width:48px;background:transparent">${pieceSVG(p, i)}</span>`).join('')}</span>${s.name}</button>`).join('');
+  $('#heroBoard').innerHTML = boardHTML(parseFEN('r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 1').b, { interactive: false });
+  if (G) render();
+}
+$('#themes').onclick = e => { const b = e.target.closest('[data-theme-i]'); if (b) { opts.theme = +b.dataset.themeI; applyOpts(); } };
+$('#styles').onclick = e => { const b = e.target.closest('[data-style-i]'); if (b) { opts.style = +b.dataset.styleI; applyOpts(); } };
+document.querySelectorAll('[data-opt]').forEach(box => {
+  box.checked = opts[box.dataset.opt];
+  box.onchange = () => { opts[box.dataset.opt] = box.checked; applyOpts(); };
+});
+$('#volume').value = opts.volume;
+$('#volume').onchange = e => { opts.volume = +e.target.value; applyOpts(); beep(440); };
+
+/* ---------- Controls ---------- */
+$('#newGame').onclick = () => { if (G.mode === 'online' || G.over || G.puzzle || !G.moves.length || confirm('Iwanan ang kasalukuyang laro?')) { if (leaveOnline()) newGame(); } };
+$('#flip').onclick = () => { flipped = !flipped; render(); };
+$('#resign').onclick = () => { if (confirm('Sigurado kang magre-resign?')) G.mode === 'online' ? online('resign') : finish(G.gameType === 'dama' ? damaOther(G.mode === 'friend' ? G.s.turn : G.me) : other(G.mode === 'friend' ? G.s.turn : G.me), 'Resign'); };
+$('#draw').onclick = () => {
+  if (G.mode === 'online') return online('draw');
+  if (G.mode === 'friend') { if (confirm('Pumapayag ba ang kalaban sa draw?')) finish(null, 'Kasunduan'); return; }
+  if (G.gameType === 'dama') { $('#status').textContent = 'Walang draw sa Dama.'; return; }
+  const botScore = (G.s.turn === G.me ? -1 : 1) * evaluate(G.s);
+  if (G.moves.length >= 40 && botScore <= 50) finish(null, 'Kasunduan');
+  else $('#status').textContent = 'Tinanggihan ng computer ang draw.';
+};
+
+/* ---------- Online at tournaments ---------- */
+const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify({ name: myName, ...body }) });
+
+function openOnline(v, { stayOnPage = false } = {}) {
+  stopThinking();
+  sel = -1; hintMove = null; frozen = false; autoHint = false;
+  const gameType = v.gameType || 'chess';
+  const startStateLocal = gameType === 'dama' ? damaParseFEN(DAMA_START) : parseFEN(START);
+  G = { mode: 'online', gameType, code: v.code, me: v.color, s: startStateLocal, moves: [], last: null, seats: v.seats,
+    time: v.time, waiting: v.waiting, over: null, id: Symbol(), frozen: false, autoCheat: !!devToken,
+    _hintFor: null, _needsAnim: false, _lastAnimatedKey: null };
+  flipped = v.color === 'b';
+  if (!stayOnPage) location.hash = 'play';
+  applyView(v);
+  render();
+}
+function applyView(v) {
+  if (G.mode !== 'online' || G.code !== v.code || v.moves.length < G.moves.length) return;
+  let changed = false;
+  const gameType = v.gameType || G.gameType || 'chess';
+  if (gameType !== G.gameType) {
+    G.gameType = gameType;
+    G.s = gameType === 'dama' ? damaParseFEN(DAMA_START) : parseFEN(START);
+  }
+  for (const u of v.moves.slice(G.moves.length)) {
+    let m;
+    if (gameType === 'dama') m = damaLegalMoves(G.s).find(x => damaUci(x) === u);
+    else m = legalMoves(G.s).find(x => uci(x) === u);
+    if (!m) continue;
+    const capture = gameType === 'dama' ? m.jump !== null : (G.s.b[m.t] !== '.' || m.flag === 'ep');
+    if (gameType === 'dama') {
+      const { state } = damaMakeMove(G.s, m);
+      G.moves.push(damaSquareName(m.f) + (m.jump !== null ? 'x' : '-') + damaSquareName(m.t));
+      G.s = state;
+    } else {
+      G.moves.push(notation(G.s, m));
+      G.s = makeMove(G.s, m);
+    }
+    G.last = { f: m.f, t: m.t }; G._needsAnim = true; sel = -1; hintMove = null; G._hintFor = null;
+    beep(capture ? 220 : 440);
+    changed = true;
+  }
+  const prevOver = G.over, prevWaiting = G.waiting;
+  Object.assign(G, { seats: v.seats, time: v.time, waiting: v.waiting, priv: v.private, tid: v.tid,
+    frozen: !!v.frozen, cheated: !!v.cheated });
+  if (v.over && !G.over) { G.over = v.over; sel = -1; hintMove = null; G._hintFor = null; beep(660, .4); loadProfile(); changed = true; }
+  if (!changed && prevOver === G.over && prevWaiting === G.waiting && !v.drawOffer) return;
+  render();
+  if (!G.over && v.drawOffer && v.drawOffer !== G.me) $('#status').textContent = 'Nag-aalok ng draw ang kalaban. Pindutin ang Draw para tanggapin.';
+  else if (!G.over && v.drawOffer === G.me) $('#status').textContent = 'Naghihintay ng sagot sa draw offer.';
+  if (G.mode === 'online' && G.s.turn === G.me && (autoHint || G.autoCheat) && devToken) showHint();
+}
+async function online(action, extra = {}) {
+  try { applyView(await post('/online/' + action, { code: G.code, ...extra })); }
+  catch (e) { $('#status').textContent = e.message; }
+}
+const sendMove = m => {
+  sel = -1; hintMove = null; G._hintFor = null;
+  render();
+  const moveStr = G.gameType === 'dama' ? damaUci(m) : uci(m);
+  online('move', { move: moveStr });
+};
+
+function leaveOnline() {
+  if (!G || G.mode !== 'online' || G.over) return true;
+  if (!G.waiting && !confirm('May tumatakbo kang online game. Mag-resign?')) return false;
+  post(G.waiting ? '/online/cancel' : '/online/resign', { code: G.code }).catch(() => {});
+  G.over = 'Umalis ka sa laro';
+  return true;
+}
+
+let searchTimer = null, searchAbort = null;
+function showSearching() {
+  $('#searchingBox').classList.remove('hidden');
+  $('#onlineLobby').classList.add('hidden');
+  $('#onlineMsg').textContent = '';
+}
+function hideSearching() {
+  $('#searchingBox').classList.add('hidden');
+  $('#onlineLobby').classList.remove('hidden');
+  if (searchTimer) { clearInterval(searchTimer); searchTimer = null; }
+  if (searchAbort) { searchAbort.abort(); searchAbort = null; }
+}
+async function quickMatch() {
+  if (!leaveOnline()) return;
+  showSearching();
+  $('#searchStatus').textContent = 'Naghihintay ng ibang player na available.';
+  const startedAt = Date.now();
+  const controller = new AbortController();
+  searchAbort = controller;
+  const gameType = $('#oGame').value;
+  const tryOnce = async () => {
+    try {
+      const v = await api('/online/quick', {
+        method: 'POST',
+        body: JSON.stringify({ name: myName, time: +$('#oTime').value, gameType }),
+        signal: controller.signal,
+      });
+      if (searchAbort !== controller) return;
+      if (v.seats.b) {
+        hideSearching();
+        openOnline(v);
+        return;
+      }
+      if (v.color === 'w' && !v.seats.b) {
+        $('#searchStatus').textContent = 'Naghihintay ng kalaban… (room code: ' + v.code + ')';
+        if (!G || G.mode !== 'online' || G.code !== v.code) {
+          openOnline(v, { stayOnPage: true });
+        }
+      }
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      if (!(e instanceof TypeError)) $('#searchStatus').textContent = e.message;
+    }
+  };
+  await tryOnce();
+  searchTimer = setInterval(async () => {
+    if (searchAbort !== controller) return;
+    const elapsed = (Date.now() - startedAt) / 1000;
+    if (elapsed > 45) {
+      hideSearching();
+      $('#onlineMsg').textContent = 'Walang kalaban ngayon. Subukan muli mamaya.';
+      return;
+    }
+    await tryOnce();
+  }, 1500);
+}
+$('#quick').onclick = quickMatch;
+$('#cancelSearch').onclick = async () => {
+  const aborted = searchAbort;
+  hideSearching();
+  if (aborted) aborted.abort();
+  try {
+    if (G && G.mode === 'online' && G.waiting) {
+      await post('/online/cancel', { code: G.code });
+    }
+  } catch {}
+  $('#onlineMsg').textContent = 'Kinansela ang paghahanap.';
+};
+$('#createRoom').onclick = async () => {
+  $('#onlineMsg').textContent = '';
+  if (!leaveOnline()) return;
+  try {
+    const v = await post('/online/create', { time: +$('#oTime').value, gameType: $('#oGame').value });
+    openOnline(v);
+  } catch (e) {
+    $('#onlineMsg').textContent = e instanceof TypeError ? 'Walang server. Patakbuhin ang npm start.' : e.message;
+  }
+};
+$('#joinForm').onsubmit = e => {
+  e.preventDefault();
+  $('#onlineMsg').textContent = '';
+  if (!leaveOnline()) return;
+  post('/online/join', { code: $('#roomCode').value.trim().toUpperCase() })
+    .then(openOnline)
+    .catch(err => { $('#onlineMsg').textContent = err instanceof TypeError ? 'Walang server. Patakbuhin ang npm start.' : err.message; });
+};
+document.addEventListener('click', async e => {
+  if (e.target.closest('[data-cancel]')) {
+    const g = G;
+    hideSearching();
+    if (g && g.mode === 'online' && g.waiting) {
+      try { await post('/online/cancel', { code: g.code }); } catch {}
+    }
+    leaveOnline();
+    location.hash = 'online';
+    newGame();
+    return;
+  }
+  const t = e.target.closest('[data-tjoin],[data-tleave],[data-topen]');
+  if (!t) return;
+  if (t.dataset.topen) return openMatch(t.dataset.topen);
+  try {
+    await post(t.dataset.tjoin ? '/tournaments/join' : '/tournaments/leave', { id: t.dataset.tjoin || t.dataset.tleave });
+    $('#tMsg').textContent = '';
+  } catch (err) { $('#tMsg').textContent = err.message; }
+  loadTournaments();
+});
+
+async function openMatch(code) {
+  if (G.mode === 'online' && G.code === code) return void (location.hash = 'play');
+  if (!leaveOnline()) return;
+  try { openOnline(await api('/online/game?code=' + code)); } catch (e) { $('#tMsg').textContent = e.message; }
+}
+
+let inTournament = store.get('inT', false), opened = store.get('opened', '');
+async function loadTournaments() {
+  let list;
+  try { list = await api('/tournaments'); }
+  catch { $('#tList').innerHTML = '<p class="muted">Hindi ma-load. Patakbuhin ang server (npm start).</p>'; return; }
+  inTournament = list.some(t => t.joined && t.status !== 'done');
+  store.set('inT', inTournament);
+  const mine = list.find(t => t.myCode)?.myCode;
+  const busy = G && !G.over && (G.mode === 'online' || G.moves.length);
+  if (mine && mine !== opened && !busy) { opened = mine; store.set('opened', mine); openMatch(mine); }
+  $('#tList').innerHTML = list.map(t => `<div class="card p-5">
+    <div class="flex justify-between items-center gap-3 flex-wrap">
+      <div><h3 class="serif text-2xl gold">${esc(t.title)}</h3><p class="muted text-sm">${t.gameType === 'dama' ? 'Dama' : 'Chess'} · ${t.players.length}/${t.size} players · ${t.time / 60} min · ${t.status === 'open' ? 'Bukas' : t.status === 'live' ? 'Tumatakbo' : 'Tapos na'}</p></div>
+      ${t.status === 'open' ? (t.joined ? `<button class="btn" data-tleave="${t.id}">Umalis</button>` : `<button class="btn btn-gold" data-tjoin="${t.id}">Sumali</button>`)
+        : t.myCode ? `<button class="btn btn-gold" data-topen="${t.myCode}">Maglaro na</button>` : ''}
+    </div>
+    <p class="text-sm mt-2">${t.players.map(esc).join(', ')}</p>
+    ${t.rounds.map((r, i) => `<div class="mt-3"><p class="muted text-xs">Round ${i + 1}</p>${r.map(m => `<p class="text-sm">${esc(m.w)} vs ${esc(m.b)}${m.winner ? ` · <b class="gold">panalo si ${esc(m.winner)}</b>` : ''}</p>`).join('')}</div>`).join('')}
+    ${t.champion ? `<p class="serif text-2xl gold mt-3">♛ Champion: ${esc(t.champion)}</p>` : ''}</div>`).join('') || '<p class="muted">Wala pang tournament. Gumawa ng una.</p>';
+}
+$('#tForm').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    await post('/tournaments/create', { title: $('#tTitle').value, gameType: $('#tGame').value, size: +$('#tSize').value, time: +$('#tClock').value });
+    $('#tTitle').value = ''; $('#tMsg').textContent = '';
+  } catch (err) { $('#tMsg').textContent = err.message; }
+  loadTournaments();
+};
+
+let polling = false, beat = 0;
+setInterval(async () => {
+  if (polling) return;
+  polling = true;
+  try {
+    if (G.mode === 'online' && !G.over) {
+      const v = await api('/online/game?code=' + G.code);
+      applyView(v);
+      if (G.waiting && v.seats.b && !location.hash.includes('play')) {
+        hideSearching();
+        location.hash = 'play';
+      }
+    }
+    if (++beat % 2 === 0 && (inTournament || location.hash === '#tournaments')) await loadTournaments();
+  } catch (e) {
+    if (G.mode === 'online' && !G.over && !(e instanceof TypeError)) { G.over = e.message; render(); }
+  } finally { polling = false; }
+}, 1000);
+
+applyOpts();
+newGame();
+route();
+if (devToken) api('/dev/me').then(() => setDev(devToken)).catch(() => setDev(null));
+</script>
+</body>
+</html>
